@@ -29,6 +29,7 @@ from nextgen.dbn.cpd import (
     infer_dbn_posteriors,
 )
 from nextgen.dbn.graph import (
+    _empty_candidate_graph,
     CONFLICT_SUBTYPE_CROSSING,
     CONFLICT_SUBTYPE_DIVERGING,
     CONFLICT_SUBTYPE_MERGING,
@@ -559,6 +560,23 @@ def test_monotonic_non_starving_priority_anchor() -> None:
     assert checked, "Failed to reach yielded-vs-fresh scenario."
 
 
+def test_crossing_hold_retains_order_until_conflict_clears() -> None:
+    ctrl = EmergentDBNCoordinator(UnlearnedPriorDBN(), DBNWeavingPolicy(), hold_crossing_priority=True)
+    cand = replace(
+        _empty_candidate_graph("J"), node_ids=("a", "b"), pair_u=np.array([0]), pair_v=np.array([1]),
+        pair_edge_type=np.array([EDGE_TYPE_CONFLICT]), pair_conflict_subtype=np.array([CONFLICT_SUBTYPE_CROSSING]),
+        d_exit_u=np.array([2.0]), d_exit_v=np.array([5.0]),
+    )
+    assert ctrl._crossing_precedence(cand, set()) == ()
+    assert ctrl._crossing_precedence(cand, {"b"}) == ((1, 0),)
+    ctrl._prior_crossings["J"] = {("b", "a")}
+    assert ctrl._crossing_precedence(cand, {"a", "b"}) == ((1, 0),)
+    assert ctrl._crossing_precedence(replace(cand, d_exit_v=np.array([0.])), {"a", "b"}) == ()
+    assert ctrl._crossing_precedence(replace(cand, pair_conflict_subtype=np.array([CONFLICT_SUBTYPE_MERGING])), {"b"}) == ()
+    ctrl.reset()
+    assert ctrl._crossing_precedence(cand, {"a", "b"}) == ()
+
+
 def test_adversarial_committed_cycle_dag_acyclicity_200_trials() -> None:
     """200 adversarial random trials with 3-way conflict cycles + FOLLOW + PEDESTRIAN always yield a DAG."""
     rng = np.random.default_rng(2026)
@@ -658,6 +676,9 @@ def test_adversarial_committed_cycle_dag_acyclicity_200_trials() -> None:
             follow_pairs_ordered=tuple(follow_ordered),
         )
         raw_pi = torch.as_tensor(rng.uniform(-20.0, 20.0, size=(n_tot,)), dtype=torch.float32)
+        cycle = tuple(zip(cycle_nodes, cycle_nodes[1:] + cycle_nodes[:1]))
+        held, _, _ = orient_candidate_graph(cand, raw_pi, verify_dag=True, crossing_precedence=cycle)
+        held.assert_is_dag()
         graph, eff_fin, _ = orient_candidate_graph(cand, raw_pi, verify_dag=True)
         graph.assert_is_dag()
         order = graph.topological_order()

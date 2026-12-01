@@ -255,7 +255,25 @@ class DirectedDBNGraph:
         }
 
 
-def _follow_dag_topological_order(cand: CandidateGraph) -> tuple[list[int], list[list[int]]]:
+def _adj_can_reach(adj: list[list[int]], start: int, target: int) -> bool:
+    if start == target:
+        return True
+    seen = {start}
+    stack = [start]
+    while stack:
+        cur = stack.pop()
+        for nxt in adj[cur]:
+            if nxt == target:
+                return True
+            if nxt not in seen:
+                seen.add(nxt)
+                stack.append(nxt)
+    return False
+
+
+def _follow_dag_topological_order(
+    cand: CandidateGraph, crossing_precedence: tuple[tuple[int, int], ...] = ()
+) -> tuple[list[int], list[list[int]]]:
     n = cand.num_nodes
     out_adj: list[list[int]] = [[] for _ in range(n)]
     indeg = [0] * n
@@ -266,6 +284,13 @@ def _follow_dag_topological_order(cand: CandidateGraph) -> tuple[list[int], list
             seen.add((u, v))
             out_adj[u].append(v)
             indeg[v] += 1
+
+    # FOLLOW constraints always take precedence. A crossing constraint may be
+    # retained only if its child cannot already reach its proposed parent.
+    for parent, child in crossing_precedence:
+        if not _adj_can_reach(out_adj, child, parent):
+            out_adj[parent].append(child)
+            indeg[child] += 1
 
     queue: deque[int] = deque(i for i in range(n) if indeg[i] == 0)
     topo: list[int] = []
@@ -289,6 +314,7 @@ def enforce_lane_monotone_priority(
     raw_priority: torch.Tensor,
     *,
     lane_eps: float = PRIORITY_LANE_EPS,
+    crossing_precedence: tuple[tuple[int, int], ...] = (),
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Project raw priorities onto the same-lane `FOLLOW`-monotone cone (autograd-safe).
 
@@ -299,7 +325,7 @@ def enforce_lane_monotone_priority(
         empty = raw_priority.new_zeros((0,))
         return empty, empty
 
-    topo, out_adj = _follow_dag_topological_order(cand)
+    topo, out_adj = _follow_dag_topological_order(cand, crossing_precedence)
     pi_list = [raw_priority[i] for i in range(n)]
     for u in topo:
         for v in out_adj[u]:
@@ -321,6 +347,7 @@ def orient_candidate_graph(
     *,
     lane_eps: float = PRIORITY_LANE_EPS,
     verify_dag: bool = False,
+    crossing_precedence: tuple[tuple[int, int], ...] = (),
 ) -> tuple[DirectedDBNGraph, torch.Tensor, torch.Tensor]:
     """Orient every candidate pair into a strictly acyclic `DirectedDBNGraph`."""
     raw_t = (
@@ -328,7 +355,9 @@ def orient_candidate_graph(
         if isinstance(raw_priority, np.ndarray)
         else raw_priority
     )
-    eff_fin, eff_inf = enforce_lane_monotone_priority(cand, raw_t, lane_eps=lane_eps)
+    eff_fin, eff_inf = enforce_lane_monotone_priority(
+        cand, raw_t, lane_eps=lane_eps, crossing_precedence=crossing_precedence
+    )
     n, p = cand.num_nodes, cand.num_pairs
     pi_np = eff_inf.detach().cpu().numpy().astype(np.float64, copy=False)
 

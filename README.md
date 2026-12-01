@@ -190,6 +190,25 @@ Use seeds 5020–5029 for a replication, `--arm signal_matched_maxpressure` to r
 the signal baseline on the same routes, and `--trace-dir` to save replay traces
 and DBN snapshots for selected seeds.
 
+To test crossing priority with the same checkpoints, add
+`--arm neural_dbn_crossing_hold --arrival-rate 1.20 --seeds 5009 5021 5025 5026`
+and choose a separate output file. This experimental arm gives an occupied
+crossing precedence and retains the previous order when both vehicles are
+inside. The constraint expires when either vehicle clears the shared conflict
+zone. Same-lane following constraints take precedence if the orders conflict.
+
+On the 40 m layout, seed 5009 reproduced one crossing collision at 107.28 s.
+Restricting the hold to that pair at `J_0_1` prevented the collision and changed
+mean delay from 15.44 s to 15.55 s. Applying the hold at all junctions on three
+additional seeds gave the following paired results. All 342 trips completed
+under both policies.
+
+| Seed | Pure mean delay (s) | Hold mean delay (s) | Pure colliding pairs | Hold colliding pairs |
+| --- | ---: | ---: | ---: | ---: |
+| 5021 | 14.03 | 14.17 | 3 | 0 |
+| 5025 | 11.41 | 11.88 | 0 | 1 |
+| 5026 | 12.89 | 12.22 | 1 | 0 |
+
 ---
 
 ## Repository Layout

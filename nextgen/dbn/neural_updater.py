@@ -410,6 +410,7 @@ class NeuralDBNUpdater(nn.Module):
         ablation_seed: int = 0,
         update_cache: bool = True,
         verify_dag: bool = False,
+        crossing_precedence: tuple[tuple[int, int], ...] = (),
     ) -> tuple[IntersectionDBNState, IntersectionDBNPosteriors]:
         """Run one causal Neural DBN update and exact DAG belief propagation at one junction."""
         device, dtype = self._device_dtype()
@@ -486,7 +487,7 @@ class NeuralDBNUpdater(nn.Module):
         anchor = torch.as_tensor(cand.priority_anchor, dtype=dtype, device=device)
         pi_res = self.priority_residual_bound * torch.tanh(self.priority_head(z_t).squeeze(-1))
         graph, eff_pi_finite, eff_pi_with_inf = orient_candidate_graph(
-            cand, anchor + pi_res, verify_dag=verify_dag
+            cand, anchor + pi_res, verify_dag=verify_dag, crossing_precedence=crossing_precedence
         )
 
         e_cnt = graph.num_edges
@@ -622,6 +623,7 @@ class UnlearnedPriorDBN:
         ablation_seed: int = 0,
         update_cache: bool = True,
         verify_dag: bool = False,
+        crossing_precedence: tuple[tuple[int, int], ...] = (),
     ) -> tuple[IntersectionDBNState, IntersectionDBNPosteriors]:
         device = self.device
         dtype = torch.float32
@@ -639,7 +641,9 @@ class UnlearnedPriorDBN:
 
         prev_b_A, prev_b_T, _ = _gather_cached_beliefs(cand, cache, dtype=dtype, device=device)
         raw_priority = torch.as_tensor(cand.priority_anchor, dtype=dtype, device=device)
-        graph, eff_pi_finite, eff_pi_with_inf = orient_candidate_graph(cand, raw_priority, verify_dag=verify_dag)
+        graph, eff_pi_finite, eff_pi_with_inf = orient_candidate_graph(
+            cand, raw_priority, verify_dag=verify_dag, crossing_precedence=crossing_precedence
+        )
 
         temporal_A_cpd = self._temp_A.unsqueeze(0).expand(n, -1, -1).clone()
         temporal_T_cpd = self._temp_T.unsqueeze(0).expand(n, -1, -1).clone()

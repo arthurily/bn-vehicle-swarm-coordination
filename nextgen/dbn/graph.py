@@ -18,6 +18,7 @@ from typing import Any
 import numpy as np
 
 from nextgen.dbn.dag import (
+    _adj_can_reach,
     CandidateGraph,
     DirectedDBNGraph,
     enforce_lane_monotone_priority,
@@ -162,22 +163,6 @@ def project_vehicle_to_junction(st: VehicleV2VState, junction_id: str) -> Vehicl
                 free_eta=ref.free_eta,
             )
     return None
-
-
-def _adj_can_reach(adj: list[list[int]], start: int, target: int) -> bool:
-    if start == target:
-        return True
-    seen = {start}
-    stack = [start]
-    while stack:
-        cur = stack.pop()
-        for nxt in adj[cur]:
-            if nxt == target:
-                return True
-            if nxt not in seen:
-                seen.add(nxt)
-                stack.append(nxt)
-    return False
 
 
 def _empty_candidate_graph(

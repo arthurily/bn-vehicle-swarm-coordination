@@ -189,7 +189,9 @@ PREREGISTERED_TRACE_ARMS: tuple[str, ...] = (
     "signal_human_realistic",
 )
 
-V22_DBN_SNAPSHOT_ARMS: frozenset[str] = frozenset({"neural_dbn_pure", "neural_dbn_meu"})
+V22_DBN_SNAPSHOT_ARMS: frozenset[str] = frozenset(
+    {"neural_dbn_pure", "neural_dbn_meu", "neural_dbn_crossing_hold"}
+)
 V22_PREREGISTERED_SUITE_A_TRACES: dict[tuple[str, int], tuple[str, ...]] = {
     ("unseen_grid3x3_asym", 5000): PREREGISTERED_TRACE_ARMS,
     ("unseen_grid3x3_asym_high_density", 5010): (
@@ -370,6 +372,7 @@ _DBN_ARM_SPECS: dict[
     ],
 ] = {
     "neural_dbn_pure": ("pure", "none"),
+    "neural_dbn_crossing_hold": ("pure", "none"),
     "neural_dbn_meu": ("meu", "none"),
     "ablation_empty_edges": (None, "empty_edges"),
     "ablation_uniform_cpd": (None, "uniform_cpd"),
@@ -413,6 +416,7 @@ def build_arm_controller(
         }
         if ablation == "none":
             kwargs["record_snapshots"] = record_snapshots
+            kwargs["hold_crossing_priority"] = arm_name == "neural_dbn_crossing_hold"
         elif ablation == "shuffled_parents":
             kwargs["ablation_seed"] = 42
         return ("none", EmergentDBNCoordinator(dbn, pol, **kwargs))

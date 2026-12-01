@@ -27,6 +27,8 @@ from nextgen.dbn.cpd import (
     _deterministic_derangement,
 )
 from nextgen.dbn.graph import (
+    CandidateGraph,
+    CONFLICT_SUBTYPE_CROSSING,
     EDGE_TYPE_CONFLICT,
     EDGE_TYPE_FOLLOW,
     EDGE_TYPE_NAMES,
@@ -324,6 +326,7 @@ class EmergentDBNCoordinator:
         r_comm_m: float = R_COMM_DEFAULT_M,
         meu_config: MEUConfig | None = None,
         deterministic: bool = True,
+        hold_crossing_priority: bool = False,
         record_snapshots: bool = False,
         device: str | torch.device = "cpu",
     ) -> None:
@@ -343,6 +346,8 @@ class EmergentDBNCoordinator:
         self.r_comm_m = float(r_comm_m)
         self.meu_config = meu_config if meu_config is not None else MEUConfig()
         self.deterministic = bool(deterministic)
+        self.hold_crossing_priority = hold_crossing_priority
+        self._prior_crossings: dict[str, set[tuple[str, str]]] = {}
         self.record_snapshots = bool(record_snapshots)
         self.device = torch.device(device)
         self._network: RoadNetwork | None = None
@@ -358,6 +363,7 @@ class EmergentDBNCoordinator:
             self._network = network
         self.dbn_cache.reset()
         self._junction_caches.clear()
+        self._prior_crossings.clear()
         self.corridor_cache.reset()
         self.snapshots.clear()
         self._recorded_mod_keys.clear()
@@ -372,6 +378,7 @@ class EmergentDBNCoordinator:
         )
 
     def _clear_active_caches(self) -> None:
+        self._prior_crossings.clear()
         self.dbn_cache.prune(set())
         self._junction_caches.clear()
         self.corridor_cache.prune(set())
@@ -430,6 +437,25 @@ class EmergentDBNCoordinator:
                     peds_by_junc[jid].extend(plist)
         return hoods, peds_by_junc, veh_desired_primary
 
+    def _crossing_precedence(
+        self, cand: CandidateGraph, inside: set[str]
+    ) -> tuple[tuple[int, int], ...]:
+        previous = self._prior_crossings.get(cand.junction_id, set())
+        constraints = []
+        for i in np.flatnonzero(
+            (cand.pair_edge_type == EDGE_TYPE_CONFLICT)
+            & (cand.pair_conflict_subtype == CONFLICT_SUBTYPE_CROSSING)
+        ):
+            if min(cand.d_exit_u[i], cand.d_exit_v[i]) <= 0:
+                continue
+            u, v = int(cand.pair_u[i]), int(cand.pair_v[i])
+            a, b = cand.node_ids[u], cand.node_ids[v]
+            if a in inside and (b not in inside or (a, b) in previous):
+                constraints.append((u, v))
+            elif b in inside and (a not in inside or (b, a) in previous):
+                constraints.append((v, u))
+        return tuple(constraints)
+
     def _run_junction_dbns(
         self,
         network: RoadNetwork,
@@ -444,6 +470,7 @@ class EmergentDBNCoordinator:
         for jid in sorted(hoods.keys()):
             vehs_j, j_peds = hoods[jid], peds_by_junc[jid]
             if not vehs_j and not j_peds:
+                self._prior_crossings.pop(jid, None)
                 cand_empty = extract_candidate_graph(
                     jid, (), network, pedestrians=(), r_comm_m=self.r_comm_m
                 )
@@ -474,6 +501,10 @@ class EmergentDBNCoordinator:
                 r_comm_m=self.r_comm_m,
                 waiting_age_by_vid=wait_ages,
             )
+            orientation = {}
+            if self.hold_crossing_priority:
+                inside = {v.id for v in vehs_j if v.in_junction and v.current_junction == jid}
+                orientation["crossing_precedence"] = self._crossing_precedence(cand_j, inside)
             junc_results[jid] = self.dbn_model.forward_junction(
                 cand_j,
                 j_cache,
@@ -481,7 +512,15 @@ class EmergentDBNCoordinator:
                 ablation=self.ablation,
                 ablation_seed=self.ablation_seed,
                 update_cache=True,
+                **orientation,
             )
+            if self.hold_crossing_priority:
+                graph = junc_results[jid][0].graph
+                self._prior_crossings[jid] = {
+                    key for i, key in enumerate(graph.edge_keys)
+                    if graph.edge_types[i] == EDGE_TYPE_CONFLICT
+                    and graph.conflict_subtypes[i] == CONFLICT_SUBTYPE_CROSSING
+                }
         return junc_results
 
     def _merge_junction_outputs(
