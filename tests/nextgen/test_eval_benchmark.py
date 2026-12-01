@@ -557,6 +557,8 @@ def test_suite_specs_controllers_and_path_portability() -> None:
     for arm, exp_mode, exp_abl in (
         ("neural_dbn_pure", "pure", "none"),
         ("neural_dbn_meu", "meu", "none"),
+        ("neural_dbn_crossing_hold", "pure", "none"),
+        ("neural_dbn_meu_crossing_hold", "meu", "none"),
         ("ablation_empty_edges", "pure", "empty_edges"),
         ("ablation_uniform_cpd", "pure", "uniform_cpd"),
         ("ablation_shuffled_parents", "pure", "shuffled_parents"),
@@ -569,6 +571,8 @@ def test_suite_specs_controllers_and_path_portability() -> None:
         assert sig_m == "none"
         assert ctrl.mode == exp_mode
         assert ctrl.ablation == exp_abl
+        assert ctrl.hold_crossing_priority == arm.endswith("_hold")
+        assert ctrl.meu_config == meu_cfg
 
     for arm, exp_sig in (
         ("signal_matched_maxpressure", "external"),

@@ -87,7 +87,15 @@ def main() -> None:
     parser.add_argument("--max-time-s", type=float, default=420.0, help="Simulation time limit.")
     parser.add_argument("--workers", type=int, choices=range(1, 5), default=4)
     parser.add_argument(
-        "--arm", choices=(ARM, "neural_dbn_crossing_hold", "signal_matched_maxpressure"), default=ARM
+        "--arm",
+        choices=(
+            ARM,
+            "neural_dbn_meu",
+            "neural_dbn_crossing_hold",
+            "neural_dbn_meu_crossing_hold",
+            "signal_matched_maxpressure",
+        ),
+        default=ARM,
     )
     parser.add_argument("--trace-dir", type=Path, help="Export one trace per seed and layout.")
     parser.add_argument("--dbn-checkpoint", default=DBN_CKPT_REL)

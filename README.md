@@ -209,6 +209,17 @@ under both policies.
 | 5025 | 11.41 | 11.88 | 0 | 1 |
 | 5026 | 12.89 | 12.22 | 1 | 0 |
 
+The short-block runner also accepts `--arm neural_dbn_meu` for the existing
+maximum expected utility (MEU) planner. Add `--arm neural_dbn_meu_crossing_hold`
+to run the planner with the crossing hold. Both use the frozen v2.2 weights
+and the checkpoint's collision penalty.
+
+To repeat the heavy-traffic comparison, run the command above once per arm with
+`--arrival-rate 1.20 --seeds 5012 5014 5019 5021 5025 5026` and a distinct
+`--output` for each run. For the moderate grid, use `--arrival-rate 0.80
+--seeds 5013 5016 5018` and read the `control` episodes. Delay, collisions,
+and completion are reported together in the [paired delay results](docs/RESULTS.md#paired-delay-experiment).
+
 ---
 
 ## Repository Layout

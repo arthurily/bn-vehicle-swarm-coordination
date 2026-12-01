@@ -165,6 +165,39 @@ Both `neural_dbn_pure` and `neural_dbn_meu` were trained **exclusively on proced
 
 ---
 
+### Paired delay experiment
+
+Each controller replayed identical arrivals and routes with the frozen v2.2
+weights and a 420 s time limit. Each cell gives **mean delay in seconds /
+total colliding vehicle pairs**. Delay gives each seed or time window equal
+weight and includes the simulator's lower bound for unfinished trips.
+
+| Traffic | Pure actor | Stock MEU | MEU + crossing hold | MEU + hold, 2× collision penalty |
+| --- | ---: | ---: | ---: | ---: |
+| 40 m grid, 1.20 arrivals/s, 6 seeds | 12.54 / 5 | 8.39 / 12 | 8.92 / 8 | 8.77 / 12 |
+| 110 m grid, 0.80 arrivals/s, 3 seeds | 5.65 / 0 | 3.95 / 0 | 3.95 / 0 | 3.89 / 0 |
+| Cologne8, 5 municipal demand windows | 9.04 / 7 | 5.92 / 7 | 5.99 / 14 | 6.05 / 9 |
+
+All four controllers completed all 674 trips on the heavy grid and all 221
+trips on the moderate grid. On the first three heavy seeds (5021, 5025, 5026),
+stock MEU had 9 colliding pairs and adding the hold reduced that to 3. On the
+next three seeds (5012, 5014, 5019), stock MEU had 3 pairs and adding the hold
+increased that to 5. The moderate grid used seeds 5013, 5016 and 5018.
+
+The municipal comparison used the Cologne8 road network and five disjoint
+180 s TAPAS demand windows in simulation. All four controllers completed 461
+of 462 trips. Source files matched the RESCO input
+hashes in the repository manifest. The five-window rerun gave 7 colliding pairs
+for both the pure actor and stock MEU. The historical table above records 9
+and 8 respectively. The cause of the difference is unresolved.
+
+Doubling the crossing-hold planner's `lambda_coll` from 2 to 4 was a one-off
+experiment. On Cologne windows W3 and W4, which were set aside before choosing
+that setting, mean delay was 6.012 s with the higher penalty and 6.008 s with
+stock MEU. Both recorded one colliding pair and completed 170 of 171 trips.
+On the busiest window (W1), stock MEU recorded 5 colliding pairs, the hold
+recorded 10, and the hold with the higher penalty recorded 6.
+
 ## 5. Honest Limitations & Open Failure Modes
 
 1. **Zero-Shot Real-World Multi-Lane & Compound-OSM Domain Gap**: Without analytical safety shields or municipal training data, zero-shot transfer from 1–2 lane procedural grids onto 4–5 lane real-world corridors incurs significant collisions (`299` pairs for `neural_dbn_pure`, `151` for `neural_dbn_meu` across 20 windows):
